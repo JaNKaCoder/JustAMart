@@ -1,16 +1,16 @@
-<div align="center">
+ <div align="center">
   <img src="Assets/Textures/MartDancing.gif" alt="Mart dancing" width="180">
   <h1>JustAMart</h1>
   <p><strong>A little desktop companion that stays close to your cursor.</strong></p>
   <p>
-    <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white" alt="Python 3.11+">
-    <img src="https://img.shields.io/badge/Qt-PySide6-41CD52?logo=qt&logoColor=white" alt="PySide6">
     <img src="https://img.shields.io/badge/Platform-Windows-0078D4?logo=windows&logoColor=white" alt="Windows">
     <img src="https://img.shields.io/badge/Languages-EN%20%2F%20RU-8A63D2" alt="English and Russian">
   </p>
 </div>
 
-**JustAMart** is a small desktop application built with Python and PySide6, featuring Mart from *Nullscape (Roblox)* as your desktop companion. Mart floats near your cursor, reacts to user actions, and can jump and dance to music. You can customize both its appearance and behavior.
+**JustAMart** is a small desktop companion featuring Mart from *Nullscape (Roblox)*. Mart floats near your cursor, reacts to user actions, and can jump and dance to music. You can customize both its appearance and behavior.
+
+The application is distributed as a ready-to-run Windows executable. **You do not need to install Python or any additional packages.**
 
 ## Table of Contents
 
@@ -18,7 +18,6 @@
 - [Settings](#settings)
 - [Installation and Launch](#installation-and-launch)
 - [Where Settings Are Stored](#where-settings-are-stored)
-- [Project Structure](#project-structure)
 - [Limitations](#limitations)
 - [License and Assets](#license-and-assets)
 
@@ -54,30 +53,26 @@ The default volume is set to **1%** because the audio files are relatively loud.
 
 ### Requirements
 
-- Windows;
-- Python **3.11 or newer**;
-- An internet connection to install Python packages with `pip`.
+- Windows.
+
+No Python installation, development environment, or manual dependency installation is required.
 
 ### Installation
 
-Download or clone the repository, then open a terminal in the project root directory. Create a virtual environment for an isolated installation:
-
-```bat
-py -3.11 -m venv .venv
-.venv\Scripts\activate.bat
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-```
+1. Open the project's **Releases** page on GitHub.
+2. Download the latest release archive.
+3. Extract the archive to a folder on your computer.
+4. Open the extracted folder.
 
 ### Launch
 
-Run the application with:
+Double-click **`JustAMart.exe`** to start the application.
 
-```bat
-python main.py
-```
+Mart will appear on your desktop and begin following your cursor.
 
-Alternatively, run `run.bat` from the project root. It uses `pyw`, when available, to launch the application without opening a console window.
+**Note:** Keep the extracted application files together. Do not move the executable out of its release folder if the release includes additional files.
+
+To close the application, use the system tray icon and select the exit option.
 
 ## Where Settings Are Stored
 
@@ -89,34 +84,7 @@ User settings are saved automatically to a JSON file:
 
 The directory is created automatically when settings are first saved. Mart's position and the other preferences are restored on the next launch.
 
-## Project Structure
-
-```text
-JustAMart/
-├── Assets/
-│   ├── Audio/
-│   │   ├── POSTAL Redux OST - Osaka.mp3
-│   │   └── Seahorsey.ogg
-│   └── Textures/
-│       ├── Mart.png
-│       ├── MartDancing.gif
-│       ├── MartPlushie.png
-│       └── RedMart.webp
-├── justamart/
-│   ├── app.py                 # application startup, system tray, and component coordination
-│   ├── autostart.py           # Windows Registry-based startup configuration
-│   ├── config.py              # settings model and asset paths
-│   ├── i18n.py                # interface translations (English/Russian)
-│   ├── icon.py                # application icon creation
-│   ├── pet.py                 # companion window, movement, animation, and audio
-│   ├── settings_window.py     # settings window
-│   ├── skins.py               # static and animated skin loading
-│   ├── theme.py               # interface colors and styles
-│   └── widgets.py             # switches and skin selection widgets
-├── main.py                    # application entry point
-├── requirements.txt           # project dependencies
-└── run.bat                    # launch on Windows without a console window
-```
+Uninstalling the application does not necessarily remove this settings directory. You can delete it manually if you want to reset all saved preferences.
 
 ## Limitations
 
@@ -127,4 +95,4 @@ JustAMart/
 
 ## License and Assets
 
-No `LICENSE` file is included in the repository, so the license for the source code has not been explicitly specified. Images and audio files in `Assets/` may have separate copyright holders. Their presence in this repository does not, by itself, grant permission to redistribute or reuse them. Please verify the applicable rights before doing so.
+No `LICENSE` file is included in the repository, so the license for the source code has not been explicitly specified. Images and audio files may have separate copyright holders. Their presence in this repository does not, by itself, grant permission to redistribute or reuse them. Please verify the applicable rights before doing so.
