@@ -1,45 +1,46 @@
 # CLAUDE.md — JustAMart
 
-Инструкции для работы с этим репозиторием. Читай перед любыми правками.
+Instructions for working with this repository. Read before making any changes.
 
-## Что это
+## What This Is
 
-Десктопный питомец Март на PySide6. Прозрачное окно без рамки, поверх других окон, следует за курсором, реагирует на клик звуком и прыжком. Интерфейс на русском и английском.
+Mart is a desktop pet built with PySide6. It uses a transparent, frameless window that stays above other windows, follows the cursor, and responds to clicks with a sound and a jump. The interface is available in Russian and English.
 
-## Стек
+## Tech Stack
 
-- Python 3.11+, PySide6 (Qt 6). Новых зависимостей без спроса не добавлять.
-- Только Qt-инструменты: `QtMultimedia` для звука, `QSystemTrayIcon` для трея, `winreg` для автозапуска (под `sys.platform == "win32"`).
+- Python 3.11+, PySide6 (Qt 6). Do not add new dependencies without asking.
+- Use Qt tools only: `QtMultimedia` for audio, `QSystemTrayIcon` for the system tray, and `winreg` for startup configuration (when `sys.platform == "win32"`).
 
-## Структура
+## Project Structure
 
-- `main.py` — только точка входа, логики здесь нет.
-- `justamart/app.py` — контроллер. Связывает сигналы `PetWindow`, `SettingsWindow` и трея. Сохранение через `QTimer` с задержкой 400 мс.
-- `justamart/pet.py` — `PetWindow`. Таймер 16 мс (`_tick`) двигает окно и перерисовывает. Вся анимация — в одном `paintEvent`.
-- `justamart/settings_window.py` — панель. Виджеты привязаны к полям `Settings` по имени (`_controls`, `_value_formats`). Флаг `_syncing` не даёт петлю при `refresh()`.
-- `justamart/config.py` — `Settings` (dataclass) и пути к ассетам. Все числовые поля проходят через `sanitized()`.
-- `justamart/i18n.py` — словари `ru` и `en`.
-- `justamart/theme.py` — цвета и QSS. Цвета не хардкодить в других модулях.
+- `main.py` — entry point only; contains no application logic.
+- `justamart/app.py` — controller. Connects signals from `PetWindow`, `SettingsWindow`, and the system tray. Settings are saved using a `QTimer` with a 400 ms delay.
+- `justamart/pet.py` — `PetWindow`. A 16 ms timer (`_tick`) moves the window and triggers repainting. All animation is handled in a single `paintEvent`.
+- `justamart/settings_window.py` — settings panel. Widgets are bound to `Settings` fields by name (`_controls`, `_value_formats`). The `_syncing` flag prevents feedback loops during `refresh()`.
+- `justamart/config.py` — `Settings` (dataclass) and asset paths. All numeric fields must pass through `sanitized()`.
+- `justamart/i18n.py` — `ru` and `en` translation dictionaries.
+- `justamart/theme.py` — colors and QSS. Do not hardcode colors in other modules.
 
-## Правила
+## Rules
 
-1. **Новая настройка** — поле в `Settings`, строка в `sanitized()` если число, виджет в `SettingsWindow._build`, ключи в **обоих** словарях `i18n`.
-2. **Любой видимый текст** — через `i18n.tr(key)`. Не писать строки интерфейса прямо в виджеты, кроме символов-иконок панели (⚙ ♪ ✕).
-3. **Не пересоздавать окно без нужды.** `setWindowFlags` скрывает окно. Вызывать только при смене `always_on_top` (см. `apply_settings`).
-4. **Анимация** — только через `_tick` и `paintEvent`. Не добавлять отдельные `QPropertyAnimation` без причины: тик уже управляет всем.
-5. **Ассеты** читаются только через пути из `config.py`. Файлы из `Assets/` не копировать и не переименовывать.
-6. **Позиция** сохраняется только по окончании перетаскивания, не на каждом движении мыши.
+1. **Adding a setting** — add a field to `Settings`, add a line to `sanitized()` if it is numeric, add a widget in `SettingsWindow._build`, and add translation keys to **both** `i18n` dictionaries.
+2. **All visible text** — must go through `i18n.tr(key)`. Do not put UI strings directly in widgets, except for the panel icon symbols (⚙ ♪ ✕).
+3. **Do not recreate the window unnecessarily.** `setWindowFlags` hides the window. Call it only when `always_on_top` changes (see `apply_settings`).
+4. **Animation** — use `_tick` and `paintEvent` only. Do not add separate `QPropertyAnimation` instances without a good reason: the tick already controls everything.
+5. **Assets** — access them only through the paths defined in `config.py`. Do not copy or rename files in `Assets/`.
+6. **Window position** — save it only when dragging ends, not on every mouse movement.
 
-## Дизайн
+## Design
 
-Палитра взята из Марта: ночной синий фон, голубой акцент (тело), розовый (язык), тёплый off-white текст. Один шрифт (Segoe UI). Разделы отделены тонкими линиями, без карточек и без заглавных подписей. Единственное «запоминающееся» движение — прыжок при клике. Новые визуальные решения должны опираться на эту логику, а не на шаблонные SaaS-паттерны.
+The palette is based on Mart: a dark navy background, a light-blue accent (the body), pink (the tongue), and warm off-white text. Use a single font (Segoe UI). Separate sections with thin lines; do not use cards or uppercase labels. The only distinctive motion is the jump triggered by a click. New visual design decisions should follow this logic rather than rely on generic SaaS patterns.
 
-## Проверка
+## Verification
 
-Запуск: `python main.py`. Автоматических тестов пока нет. Перед коммитом проверить вручную:
-- Март следует за курсором, не перекрывает его;
-- перетаскивание сохраняется после перезапуска;
-- переключение языка меняет все строки, включая трей и подсказки;
-- клик проигрывает/останавливает трек;
-- при выключенной «панели при наведении» кнопки не появляются;
-- `always_on_top` переключается без зависания окна.
+Run with: `python main.py`. There are no automated tests yet. Before committing, manually check that:
+
+- Mart follows the cursor without covering it.
+- The dragged position is preserved after restarting the application.
+- Changing the language updates all strings, including those in the system tray and tooltips.
+- Clicking plays or stops the track.
+- When **Show panel on hover** is disabled, the buttons do not appear.
+- Toggling `always_on_top` does not cause the window to freeze.
