@@ -4,7 +4,7 @@ Instructions for working with this repository. Read before making any changes.
 
 ## What This Is
 
-Mart is a desktop pet built with PySide6. It uses a transparent, frameless window that stays above other windows, follows the cursor, and responds to clicks with a sound and a jump. The interface is available in Russian and English.
+Mart is a desktop pet built with PySide6. It uses a transparent, frameless window that stays above other windows, follows the cursor, and responds to clicks with a sound and a jump. The interface is available in Russian and English. Mart speaks timed lines in a bubble and reacts to clicks, petting, dragging and dancing. The lines follow the interface language. Up to 10 Marts can be on screen at once.
 
 ## Tech Stack
 
@@ -20,6 +20,8 @@ Mart is a desktop pet built with PySide6. It uses a transparent, frameless windo
 - `justamart/config.py` — `Settings` (dataclass) and asset paths. All numeric fields must pass through `sanitized()`.
 - `justamart/i18n.py` — `ru` and `en` translation dictionaries.
 - `justamart/theme.py` — colors and QSS. Do not hardcode colors in other modules.
+- `justamart/phrases.py` and `justamart/phrases_en.py` — Mart's spoken lines (Russian and English) and reaction lines. These are not in `i18n`; edit them there.
+- `justamart/__init__.py` — `__version__`. It is shown in the settings sidebar.
 
 ## Rules
 
@@ -30,6 +32,7 @@ Mart is a desktop pet built with PySide6. It uses a transparent, frameless windo
 5. **Assets** — access them only through the paths defined in `config.py`. Do not copy or rename files in `Assets/`.
 6. **Window position** — save it only when dragging ends, not on every mouse movement.
 7. **Multiple Marts** — each Mart's skin, name and position live in its `PetConfig` inside `Settings.pets` (up to `MAX_PETS` = 10). Shared settings (size, opacity, sound) stay as fields on `Settings`. Create and remove Marts only through `JustAMartApp.add_pet` and `remove_pet`.
+8. **Versions** — bump `__version__` in `justamart/__init__.py` for each release. Do not write the version anywhere else.
 
 ## Design
 
@@ -45,3 +48,7 @@ Run with: `python main.py`. There are no automated tests yet. Before committing,
 - Clicking plays or stops the track.
 - When **Show panel on hover** is disabled, the buttons do not appear.
 - Toggling `always_on_top` does not cause the window to freeze.
+- Timed lines appear at the set interval and stop when **Talk on a timer** is off.
+- Clicking, petting, dragging and dancing show a reaction, and only when **React to actions** is on.
+- Switching the language switches Mart's lines between Russian and English.
+- The version is shown next to the name in the settings sidebar.

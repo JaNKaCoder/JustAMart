@@ -34,16 +34,22 @@ The application is distributed as a ready-to-run Windows executable. **You do no
 - **Context menu.** Right-click Mart to access quick actions.
 - **Two interface languages.** Switch between English and Russian in the settings.
 - **Customizable display.** Change the companion's size and opacity, and keep it above other windows.
+- **Multiple Marts.** Add up to 10 Marts, each with its own skin, name and position.
+- **Petting.** Move the pointer back and forth over Mart without clicking. He sways and little hearts float up.
+- **Speech.** Mart says random lines in a bubble on a timer and reacts to clicks, petting, dragging and dancing. You can add your own lines in the settings.
+- **Look customization.** Change the accent colour, name colour, font and interface size.
 
 ## Settings
 
-Settings are organized into five sections:
+Settings are organized into seven sections:
 
 | Section | Options |
 |---|---|
-| **Skins** | Classic, Plushie, Red, and Dancing appearances |
+| **Skins** | Classic, Plushie, Red, and Dancing appearances; each Mart's name; add or remove Marts (up to 10) |
 | **Behavior** | Cursor following, movement speed (40–600 px/s), cursor distance (0–200 px), hover control panel, and always-on-top mode |
-| **Appearance** | Companion size (96–320 px) and opacity (30–100%) |
+| **Speech** | Timed lines on or off, interval (10–600 s), reactions on or off, and your own lines |
+| **Appearance** | Companion size (96–320 px), opacity (30–100%), and name labels |
+| **Look** | Accent and name colours, name size, font, and interface size |
 | **Sound** | Movement sounds, dancing near the cursor, and volume (0–50%) |
 | **System** | Interface language, launch on Windows startup, and position reset |
 
@@ -91,6 +97,7 @@ Uninstalling the application does not necessarily remove this settings directory
 - The companion window has a rectangular interaction area. As a result, transparent areas around the image may still intercept clicks intended for windows behind Mart.
 - Automatic startup is configured through the current user's Windows Registry and is not supported on other operating systems.
 - The project is designed for Windows. Support for other platforms is not claimed and would need to be tested.
+- Mart's lines are available only in English and Russian.
 - The project currently has no automated tests.
 
 ## License and Assets
