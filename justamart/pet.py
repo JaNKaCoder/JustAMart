@@ -14,6 +14,7 @@ from PySide6.QtWidgets import QHBoxLayout, QMenu, QPushButton, QWidget
 
 from . import i18n, theme
 from .config import DANCE_SOUND, MART_SOUND, PetConfig, Settings
+from .phrases import idle_phrases, reactions_for
 from .skins import DANCE_SKIN_ID, SkinSource, find_skin
 from .theme import PINK, bar_qss
 
@@ -37,6 +38,16 @@ HEART_SECONDS = 1.2         # a heart floats up and fades in this time
 HEART_MAX = 6               # hearts shown at once
 PET_SPACING_PX = 120        # horizontal gap between Marts placed side by side
 NAME_OFFSET_PX = 6          # shift of the name from the window centre; positive is right
+
+
+SPEECH_FADE_SECONDS = 0.4        # the bubble fades out over its last moments
+SPEECH_BASE_SECONDS = 3.0        # how long a line stays up, plus a little per character
+SPEECH_PER_CHAR = 0.05
+SPEECH_MAX_SECONDS = 7.0
+REACTION_COOLDOWN_SECONDS = 4.0  # reactions do not fire more often than this
+SPEECH_FONT_PT = 9.5
+BUBBLE_PAD_PX = 7
+BUBBLE_GAP_PX = 6                # space between the bubble and Mart's head
 
 
 class TrackFader:
@@ -101,6 +112,11 @@ class PetWindow(QWidget):
         self._moving_left = 0.0  # seconds of movement grace left
         self._move_track = TrackFader(self, MART_SOUND)
         self._dance_track = TrackFader(self, DANCE_SOUND)
+        self._speech = ""                                          # the line on the bubble now
+        self._speech_left = 0.0                                    # seconds the bubble stays up
+        self._speech_wait = random.uniform(0.5, 1.0) * self._s.speech_interval
+        self._reaction_cooldown = 0.0                              # reactions wait between each other
+        self._last_phrase = ""
 
         self.setWindowTitle("JustAMart")
         self.setAttribute(Qt.WA_TranslucentBackground)
@@ -177,6 +193,7 @@ class PetWindow(QWidget):
         self._dancing = on
         if on:
             self._dance.start()
+            self.react("dance")
         else:
             self._dance.stop()
         self._rebuild_cache()
@@ -319,6 +336,7 @@ class PetWindow(QWidget):
             self._moving_left = max(0.0, self._moving_left - dt)
 
         self._pet_left = max(0.0, self._pet_left - dt)
+        self._update_speech(dt)
         for heart in self._hearts:
             heart[0] += dt
         self._hearts = [heart for heart in self._hearts if heart[0] < HEART_SECONDS]
@@ -327,6 +345,48 @@ class PetWindow(QWidget):
         self._sync_bar_visibility(dt)
         self._update_sound(dt)
         self.update()
+
+    # ----------------------------------------------------------------- speech
+
+    def _update_speech(self, dt: float) -> None:
+        self._reaction_cooldown = max(0.0, self._reaction_cooldown - dt)
+        self._speech_left = max(0.0, self._speech_left - dt)
+        if not self._s.speech_enabled:
+            self._speech_wait = float(self._s.speech_interval)
+            return
+        self._speech_wait -= dt
+        if self._speech_wait <= 0.0:
+            self._speech_wait = float(self._s.speech_interval)
+            self.say(self._random_phrase())
+
+    def _random_phrase(self) -> str:
+        custom = self._s.custom_phrases
+        idle = idle_phrases(i18n.current_language())
+        if custom and (not idle or random.random() < 0.5):
+            return self._pick(custom)
+        return self._pick(idle)
+
+    def _pick(self, pool) -> str:
+        """A random line from the pool, never the one he just said."""
+        choices = [line for line in pool if line != self._last_phrase] or list(pool)
+        phrase = random.choice(choices)
+        self._last_phrase = phrase
+        return phrase
+
+    def say(self, text: str) -> None:
+        self._speech = text
+        self._speech_left = min(SPEECH_MAX_SECONDS, SPEECH_BASE_SECONDS + SPEECH_PER_CHAR * len(text))
+        self.update()
+
+    def react(self, kind: str) -> None:
+        """Answer something that happened to Mart, if reactions are on and the cooldown is over."""
+        if not self._s.speech_reactions or self._reaction_cooldown > 0.0:
+            return
+        lines = reactions_for(i18n.current_language()).get(kind)
+        if not lines:
+            return
+        self._reaction_cooldown = REACTION_COOLDOWN_SECONDS
+        self.say(self._pick(lines))
 
     def _visual_center(self) -> QPointF:
         # The window is square below the control-bar gap, so its width gives the sprite radius.
@@ -428,8 +488,48 @@ class PetWindow(QWidget):
         painter.restore()
 
         self._paint_hearts(painter, size)
+        self._paint_speech(painter, size, lift)
         self._paint_name(painter)
         painter.end()
+
+    def _paint_speech(self, painter: QPainter, size: float, lift: float) -> None:
+        """Speech bubble above Mart's head. It fades out over its last moments."""
+        if not self._speech or self._speech_left <= 0.0:
+            return
+        font = painter.font()
+        font.setFamily(theme.FONT_FAMILY)
+        font.setPointSizeF(SPEECH_FONT_PT)
+        painter.setFont(font)
+
+        max_text_width = self.width() - 2 * BUBBLE_PAD_PX - 8
+        measured = painter.fontMetrics().boundingRect(
+            QRect(0, 0, max_text_width, 2000),
+            Qt.TextWordWrap | Qt.AlignHCenter,
+            self._speech,
+        )
+        box = QRectF(0, 0, measured.width() + 2 * BUBBLE_PAD_PX, measured.height() + 2 * BUBBLE_PAD_PX)
+        sprite_top = TOP_GAP + MARGIN + lift
+        left = min(max(2.0, self.width() / 2 - box.width() / 2), self.width() - box.width() - 2.0)
+        top = max(2.0, sprite_top - BUBBLE_GAP_PX - box.height())
+        box.moveTo(left, top)
+
+        alpha = min(1.0, self._speech_left / SPEECH_FADE_SECONDS)
+        fill = QColor(theme.SURFACE)
+        fill.setAlphaF(0.96 * alpha)
+        edge = QColor(theme.LINE)
+        edge.setAlphaF(alpha)
+        ink = QColor(theme.TEXT)
+        ink.setAlphaF(alpha)
+
+        painter.setPen(edge)
+        painter.setBrush(fill)
+        painter.drawRoundedRect(box, 10.0, 10.0)
+        painter.setPen(ink)
+        painter.drawText(
+            box.adjusted(BUBBLE_PAD_PX, BUBBLE_PAD_PX, -BUBBLE_PAD_PX, -BUBBLE_PAD_PX),
+            Qt.AlignHCenter | Qt.AlignVCenter | Qt.TextWordWrap,
+            self._speech,
+        )
 
     def _paint_name(self, painter: QPainter) -> None:
         """Name under the sprite, in the bottom margin that the window keeps free."""
@@ -512,11 +612,13 @@ class PetWindow(QWidget):
         self._dragged = False
         self.setCursor(Qt.OpenHandCursor)
         if was_drag:
+            self.react("drag")
             self._move_to(self._clamp(self._pos))
             self._p.pos_x = round(self._pos.x())
             self._p.pos_y = round(self._pos.y())
             self.changed.emit()
         else:
+            self.react("click")
             self._hop = 0.0  # a click only makes Mart hop; sound follows movement
         event.accept()
 
@@ -539,6 +641,7 @@ class PetWindow(QWidget):
             self._pet_left = PET_SECONDS
             self._hearts.append([0.0, random.uniform(-0.25, 0.25)])
             del self._hearts[:-HEART_MAX]
+            self.react("pet")
 
     def contextMenuEvent(self, event) -> None:
         # The menu runs its own event loop and swallows the release of any button held before it.

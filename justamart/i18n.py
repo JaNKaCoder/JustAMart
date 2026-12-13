@@ -54,6 +54,15 @@ _STRINGS: dict[str, dict[str, str]] = {
         "ui_scale": "Размер интерфейса",
         "reset_look": "Сбросить оформление",
         "pick_color": "Выберите цвет",
+        "nav_speech": "Речь",
+        "hint_speech": "Март говорит сам по себе и отвечает на ваши действия.",
+        "speech_enabled": "Говорить по таймеру",
+        "speech_interval": "Интервал между фразами",
+        "speech_reactions": "Реагировать на действия",
+        "phrases_section": "Свои фразы",
+        "phrase_placeholder": "Введите фразу и нажмите Enter",
+        "phrase_add": "Добавить",
+        "phrase_remove": "Удалить",
     },
     "en": {
         "settings_title": "Settings",
@@ -105,6 +114,15 @@ _STRINGS: dict[str, dict[str, str]] = {
         "ui_scale": "Interface size",
         "reset_look": "Reset look",
         "pick_color": "Choose a colour",
+        "nav_speech": "Speech",
+        "hint_speech": "Mart talks on his own and answers what you do.",
+        "speech_enabled": "Talk on a timer",
+        "speech_interval": "Time between lines",
+        "speech_reactions": "React to actions",
+        "phrases_section": "Your phrases",
+        "phrase_placeholder": "Type a phrase and press Enter",
+        "phrase_add": "Add",
+        "phrase_remove": "Remove",
     },
 }
 
@@ -119,6 +137,10 @@ def system_language() -> str:
 def set_language(lang: str) -> None:
     global _lang
     _lang = lang if lang in _STRINGS else "en"
+
+
+def current_language() -> str:
+    return _lang
 
 
 def tr(key: str) -> str:

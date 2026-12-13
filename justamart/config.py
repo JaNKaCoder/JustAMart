@@ -25,6 +25,8 @@ DEFAULT_VOLUME = 1    # percent: the tracks are loud, so the default is almost s
 MAX_VOLUME = 50       # percent, the slider cannot go louder than this
 MAX_PETS = 10         # how many Marts can be on screen at once
 MAX_NAME_LENGTH = 24
+MAX_CUSTOM_PHRASES = 200     # the user's own lines for Mart to say
+MAX_PHRASE_LENGTH = 60
 DEFAULT_PET_NAME = "Март"  # name given to the Mart migrated from version 3
 DEFAULT_ACCENT = "#5CC8EA"
 DEFAULT_NAME_COLOR = "#8A96A9"
@@ -85,6 +87,10 @@ class Settings:
     sound_enabled: bool = True       # the tracks play at all
     dance_near_cursor: bool = True   # Mart dances with Seahorsey when he reaches the cursor
     volume: int = DEFAULT_VOLUME     # percent
+    speech_enabled: bool = True      # Mart says a line on the timer
+    speech_interval: int = 60        # seconds between lines on the timer
+    speech_reactions: bool = True    # Mart answers clicks, petting, drags and dancing
+    custom_phrases: list[str] = field(default_factory=list)  # the user's own lines
     start_with_windows: bool = False
     pets: list[PetConfig] = field(default_factory=lambda: [PetConfig()])
 
@@ -96,6 +102,13 @@ class Settings:
         self.pet_size = _clamp(self.pet_size, 96, 320)
         self.opacity = _clamp(self.opacity, 30, 100)
         self.volume = _clamp(self.volume, 0, MAX_VOLUME)
+        self.speech_interval = _clamp(self.speech_interval, 10, 600)
+        phrases: list[str] = []
+        for raw in (self.custom_phrases if isinstance(self.custom_phrases, list) else []):
+            text = str(raw).strip()[:MAX_PHRASE_LENGTH]
+            if text:
+                phrases.append(text)
+        self.custom_phrases = phrases[:MAX_CUSTOM_PHRASES]
         self.name_size = _clamp(self.name_size, 7, 16)
         self.ui_scale = _clamp(self.ui_scale, 80, 140)
         self.accent_color = _hex_color(self.accent_color, DEFAULT_ACCENT)

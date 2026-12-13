@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QListWidget,
     QPushButton,
     QScrollArea,
     QSlider,
@@ -23,14 +24,16 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import i18n, theme
+from . import __version__, i18n, theme
 from .autostart import set_autostart
 from .config import (
     DEFAULT_ACCENT,
     DEFAULT_NAME_COLOR,
     FONT_FAMILIES,
+    MAX_CUSTOM_PHRASES,
     MAX_NAME_LENGTH,
     MAX_PETS,
+    MAX_PHRASE_LENGTH,
     PetConfig,
     Settings,
 )
@@ -38,7 +41,7 @@ from .skins import SKINS, SkinSource, find_skin
 from .theme import settings_qss
 from .widgets import SkinCard, SkinPreview, Switch
 
-PAGES = ("skins", "behavior", "appearance", "look", "sound", "system")
+PAGES = ("skins", "behavior", "speech", "appearance", "look", "sound", "system")
 
 
 class SettingsWindow(QWidget):
@@ -101,7 +104,15 @@ class SettingsWindow(QWidget):
 
         brand = QLabel("JustAMart")
         brand.setObjectName("brand")
-        layout.addWidget(brand)
+        version = QLabel(f"v{__version__}")
+        version.setObjectName("brandSub")
+        title = QHBoxLayout()
+        title.setContentsMargins(0, 0, 0, 0)
+        title.setSpacing(6)
+        title.addWidget(brand, 0, Qt.AlignBottom)
+        title.addWidget(version, 0, Qt.AlignBottom)
+        title.addStretch(1)
+        layout.addLayout(title)
         layout.addSpacing(20)
 
         self._preview = SkinPreview(170)
@@ -133,6 +144,7 @@ class SettingsWindow(QWidget):
 
         self._fill_skins(self._new_page("skins"))
         self._fill_behavior(self._new_page("behavior"))
+        self._fill_speech(self._new_page("speech"))
         self._fill_appearance(self._new_page("appearance"))
         self._fill_look(self._new_page("look"))
         self._fill_sound(self._new_page("sound"))
@@ -344,6 +356,62 @@ class SettingsWindow(QWidget):
         self._switch_row(group, "always_on_top", "always_on_top")
         page.addStretch(1)
 
+    def _fill_speech(self, page: QVBoxLayout) -> None:
+        group = self._group(page)
+        self._switch_row(group, "speech_enabled", "speech_enabled")
+        self._slider_row(group, "speech_interval", "speech_interval", 10, 600, lambda v: f"{v} с")
+        self._switch_row(group, "speech_reactions", "speech_reactions")
+        page.addSpacing(6)
+
+        section = QLabel()
+        section.setObjectName("rowLabel")
+        self._bind(section.setText, "phrases_section")
+        page.addWidget(section)
+        page.addSpacing(10)
+
+        entry = QHBoxLayout()
+        entry.setSpacing(10)
+        self._phrase_edit = QLineEdit()
+        self._phrase_edit.setMaxLength(MAX_PHRASE_LENGTH)
+        self._bind(self._phrase_edit.setPlaceholderText, "phrase_placeholder")
+        self._phrase_edit.returnPressed.connect(self._add_phrase)
+        add = self._make_ghost("phrase_add")
+        add.clicked.connect(lambda *_: self._add_phrase())
+        entry.addWidget(self._phrase_edit, 1)
+        entry.addWidget(add)
+        page.addLayout(entry)
+        page.addSpacing(12)
+
+        self._phrase_list = QListWidget()
+        self._phrase_list.setMinimumHeight(150)
+        page.addWidget(self._phrase_list)
+        page.addSpacing(10)
+
+        remove = self._make_ghost("phrase_remove")
+        remove.clicked.connect(lambda *_: self._remove_phrase())
+        page.addWidget(remove, 0, Qt.AlignLeft)
+        page.addStretch(1)
+
+    def _refresh_phrases(self) -> None:
+        self._phrase_list.clear()
+        self._phrase_list.addItems(self._s.custom_phrases)
+
+    def _add_phrase(self) -> None:
+        text = self._phrase_edit.text().strip()[:MAX_PHRASE_LENGTH]
+        if not text or len(self._s.custom_phrases) >= MAX_CUSTOM_PHRASES:
+            return
+        self._s.custom_phrases.append(text)
+        self._phrase_edit.clear()
+        self._refresh_phrases()
+        self.changed.emit()
+
+    def _remove_phrase(self) -> None:
+        row = self._phrase_list.currentRow()
+        if 0 <= row < len(self._s.custom_phrases):
+            del self._s.custom_phrases[row]
+            self._refresh_phrases()
+            self.changed.emit()
+
     def _fill_appearance(self, page: QVBoxLayout) -> None:
         group = self._group(page)
         self._slider_row(group, "pet_size", "pet_size", 96, 320, lambda v: f"{v}px")
@@ -451,6 +519,7 @@ class SettingsWindow(QWidget):
             for pet_id, button in self._tab_buttons:
                 button.setChecked(pet_id == self._selected_id)
             self._update_preview()
+            self._refresh_phrases()
         finally:
             self._syncing = False
 

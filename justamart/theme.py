@@ -174,6 +174,16 @@ QLineEdit {{
     padding: 6px 12px;
 }}
 QLineEdit:focus {{ border-color: {ACCENT}; }}
+QListWidget {{
+    background: {SURFACE};
+    color: {TEXT};
+    border: 1px solid {LINE};
+    border-radius: 8px;
+    padding: 4px;
+    outline: none;
+}}
+QListWidget::item {{ padding: 6px 10px; border-radius: 6px; }}
+QListWidget::item:selected {{ background: {LINE}; color: {TEXT}; }}
 """
 
 
