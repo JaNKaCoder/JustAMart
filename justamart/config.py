@@ -3,13 +3,15 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
-from dataclasses import asdict, dataclass, fields
+import uuid
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 ASSETS_DIR = PROJECT_ROOT / "Assets"
-MART_IMAGE = ASSETS_DIR / "Textures" / "Mart.png"
+MART_IMAGE = ASSETS_DIR / "Textures" / "Mart_animatedNEW.gif"  # source for the app and tray icon (first frame)
 MART_SOUND = ASSETS_DIR / "Audio" / "POSTAL Redux OST - Osaka.mp3"
 DANCE_SOUND = ASSETS_DIR / "Audio" / "Seahorsey.ogg"
 MAIN_SCRIPT = PROJECT_ROOT / "main.py"
@@ -18,13 +20,49 @@ _app_data_root = os.environ.get("APPDATA") or str(Path.home() / ".config")
 APP_DATA_DIR = Path(_app_data_root) / "JustAMart"
 SETTINGS_FILE = APP_DATA_DIR / "settings.json"
 
-SETTINGS_VERSION = 3
+SETTINGS_VERSION = 4
 DEFAULT_VOLUME = 1    # percent: the tracks are loud, so the default is almost silent
 MAX_VOLUME = 50       # percent, the slider cannot go louder than this
+MAX_PETS = 10         # how many Marts can be on screen at once
+MAX_NAME_LENGTH = 24
+DEFAULT_PET_NAME = "Март"  # name given to the Mart migrated from version 3
+DEFAULT_ACCENT = "#5CC8EA"
+DEFAULT_NAME_COLOR = "#8A96A9"
+FONT_FAMILIES = ("Segoe UI", "Arial", "Georgia", "Verdana", "Consolas")
+_HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
 def _clamp(value: int, low: int, high: int) -> int:
     return max(low, min(high, int(value)))
+
+
+def _hex_color(value: object, fallback: str) -> str:
+    return value if isinstance(value, str) and _HEX.match(value) else fallback
+
+
+def new_pet_id() -> str:
+    return uuid.uuid4().hex[:8]
+
+
+@dataclass
+class PetConfig:
+    """One Mart on screen: its id, name, skin and position."""
+    id: str = field(default_factory=new_pet_id)
+    name: str = ""                  # empty until the user names this Mart
+    skin: str = "classic"            # id from skins.SKINS
+    pos_x: int | None = None
+    pos_y: int | None = None
+
+    def sanitized(self) -> "PetConfig":
+        self.id = str(self.id) if self.id else new_pet_id()
+        self.name = str(self.name).strip()[:MAX_NAME_LENGTH] if self.name else ""
+        self.skin = str(self.skin) if self.skin else "classic"
+        return self
+
+    @classmethod
+    def from_dict(cls, raw: dict) -> "PetConfig":
+        known = {f.name for f in fields(cls)}
+        return cls(**{k: v for k, v in raw.items() if k in known}).sanitized()
 
 
 @dataclass
@@ -36,15 +74,19 @@ class Settings:
     follow_distance: int = 0         # px from the cursor centre; 0 means Mart sits on the cursor
     show_controls: bool = True       # control bar appears when the pointer rests on Mart
     always_on_top: bool = True
-    pet_size: int = 160              # px, side of the sprite
-    opacity: int = 100               # percent
-    skin: str = "classic"            # id from skins.SKINS
+    pet_size: int = 160              # px, side of the sprite (shared by all Marts)
+    opacity: int = 100               # percent (shared by all Marts)
+    show_names: bool = True          # each Mart shows its name under the sprite
+    name_color: str = DEFAULT_NAME_COLOR
+    name_size: int = 9               # pt, size of the names under the Marts
+    accent_color: str = DEFAULT_ACCENT
+    font_family: str = FONT_FAMILIES[0]
+    ui_scale: int = 100              # percent, size of the settings panel text
     sound_enabled: bool = True       # the tracks play at all
     dance_near_cursor: bool = True   # Mart dances with Seahorsey when he reaches the cursor
     volume: int = DEFAULT_VOLUME     # percent
     start_with_windows: bool = False
-    pos_x: int | None = None
-    pos_y: int | None = None
+    pets: list[PetConfig] = field(default_factory=lambda: [PetConfig()])
 
     def sanitized(self) -> "Settings":
         if self.language not in ("ru", "en", ""):
@@ -54,6 +96,22 @@ class Settings:
         self.pet_size = _clamp(self.pet_size, 96, 320)
         self.opacity = _clamp(self.opacity, 30, 100)
         self.volume = _clamp(self.volume, 0, MAX_VOLUME)
+        self.name_size = _clamp(self.name_size, 7, 16)
+        self.ui_scale = _clamp(self.ui_scale, 80, 140)
+        self.accent_color = _hex_color(self.accent_color, DEFAULT_ACCENT)
+        self.name_color = _hex_color(self.name_color, DEFAULT_NAME_COLOR)
+        if self.font_family not in FONT_FAMILIES:
+            self.font_family = FONT_FAMILIES[0]
+
+        pets: list[PetConfig] = []
+        seen: set[str] = set()
+        for pet in self.pets[:MAX_PETS]:
+            pet.sanitized()
+            if pet.id in seen:
+                pet.id = new_pet_id()
+            seen.add(pet.id)
+            pets.append(pet)
+        self.pets = pets or [PetConfig()]
         return self
 
     @classmethod
@@ -66,7 +124,7 @@ class Settings:
             return cls()
 
         known = {f.name for f in fields(cls)}
-        data = {k: v for k, v in raw.items() if k in known}
+        data = {k: v for k, v in raw.items() if k in known and k != "pets"}
         version = raw.get("version", 1)
         if version < 2:
             # Version 1 played on click. Carry over the mute choice.
@@ -76,6 +134,19 @@ class Settings:
             # Reset the volume and let the language follow Windows again.
             data["volume"] = DEFAULT_VOLUME
             data["language"] = ""
+        if version < 4:
+            # Version 3 had one Mart whose skin and position sat on the settings object.
+            data["pets"] = [PetConfig(
+                name=DEFAULT_PET_NAME,
+                skin=raw.get("skin", "classic"),
+                pos_x=raw.get("pos_x"),
+                pos_y=raw.get("pos_y"),
+            )]
+        else:
+            raw_pets = raw.get("pets")
+            if not isinstance(raw_pets, list):
+                raw_pets = []
+            data["pets"] = [PetConfig.from_dict(p) for p in raw_pets if isinstance(p, dict)]
         data["version"] = SETTINGS_VERSION
         return cls(**data).sanitized()
 

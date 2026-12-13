@@ -5,13 +5,16 @@ import sys
 from typing import Callable
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QButtonGroup,
+    QColorDialog,
     QComboBox,
     QFrame,
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QPushButton,
     QScrollArea,
     QSlider,
@@ -20,36 +23,49 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import i18n
+from . import i18n, theme
 from .autostart import set_autostart
-from .config import Settings
+from .config import (
+    DEFAULT_ACCENT,
+    DEFAULT_NAME_COLOR,
+    FONT_FAMILIES,
+    MAX_NAME_LENGTH,
+    MAX_PETS,
+    PetConfig,
+    Settings,
+)
 from .skins import SKINS, SkinSource, find_skin
-from .theme import SETTINGS_QSS
+from .theme import settings_qss
 from .widgets import SkinCard, SkinPreview, Switch
 
-PAGES = ("skins", "behavior", "appearance", "sound", "system")
+PAGES = ("skins", "behavior", "appearance", "look", "sound", "system")
 
 
 class SettingsWindow(QWidget):
     changed = Signal()
     language_changed = Signal(str)
     reset_requested = Signal()
+    add_pet_requested = Signal()
+    remove_pet_requested = Signal(str)
 
     def __init__(self, settings: Settings) -> None:
         super().__init__()
         self._s = settings
         self._syncing = False
+        self._selected_id = settings.pets[0].id   # the Mart the skin and name controls edit
         self._texts: list[tuple[Callable[[str], None], str]] = []
         self._switches: dict[str, Switch] = {}
         self._sliders: dict[str, QSlider] = {}
         self._value_labels: dict[str, tuple[QLabel, Callable[[int], str]]] = {}
+        self._swatches: dict[str, QPushButton] = {}
         self._cards: dict[str, SkinCard] = {}
         self._nav: dict[str, QPushButton] = {}
+        self._tab_buttons: list[tuple[str, QPushButton]] = []
         self._sources: dict[str, SkinSource] = {s.id: SkinSource(s, self) for s in SKINS}
 
         self.setObjectName("settingsRoot")
         self.setAttribute(Qt.WA_StyledBackground, True)
-        self.setStyleSheet(SETTINGS_QSS)
+        self.setStyleSheet(settings_qss())
         self.resize(780, 560)
         self.setMinimumSize(700, 500)
 
@@ -118,6 +134,7 @@ class SettingsWindow(QWidget):
         self._fill_skins(self._new_page("skins"))
         self._fill_behavior(self._new_page("behavior"))
         self._fill_appearance(self._new_page("appearance"))
+        self._fill_look(self._new_page("look"))
         self._fill_sound(self._new_page("sound"))
         self._fill_system(self._new_page("system"))
 
@@ -214,7 +231,98 @@ class SettingsWindow(QWidget):
         box_layout.addWidget(value)
         self._row(group, label_key, box)
 
+    def _swatch_row(self, group: QVBoxLayout, label_key: str, field: str) -> None:
+        swatch = QPushButton()
+        swatch.setCursor(Qt.PointingHandCursor)
+        swatch.setFocusPolicy(Qt.NoFocus)
+        swatch.setFixedSize(72, 28)
+        swatch.clicked.connect(lambda *_, f=field: self._pick_color(f))
+        self._swatches[field] = swatch
+        self._row(group, label_key, swatch)
+
+    def _font_row(self, group: QVBoxLayout) -> None:
+        self._font_combo = QComboBox()
+        for family in FONT_FAMILIES:
+            self._font_combo.addItem(family, family)
+        self._font_combo.currentIndexChanged.connect(self._on_font)
+        self._row(group, "font_family", self._font_combo)
+
+    def _make_ghost(self, key: str) -> QPushButton:
+        button = QPushButton()
+        button.setObjectName("ghost")
+        button.setCursor(Qt.PointingHandCursor)
+        button.setFocusPolicy(Qt.NoFocus)
+        self._bind(button.setText, key)
+        return button
+
+    def _build_pet_manager(self, page: QVBoxLayout) -> None:
+        """Tabs for choosing a Mart, plus name, add and remove controls for it."""
+        section = QLabel()
+        section.setObjectName("rowLabel")
+        self._bind(section.setText, "pets_section")
+        page.addWidget(section)
+        page.addSpacing(10)
+
+        self._tabs_row = QHBoxLayout()
+        self._tabs_row.setSpacing(8)
+        self._tab_group = QButtonGroup(self)
+        self._tab_group.setExclusive(True)
+        page.addLayout(self._tabs_row)
+        page.addSpacing(12)
+
+        controls = QHBoxLayout()
+        controls.setSpacing(10)
+        name_label = QLabel()
+        name_label.setObjectName("rowLabel")
+        self._bind(name_label.setText, "pets_name")
+        self._name_edit = QLineEdit()
+        self._name_edit.setMaxLength(MAX_NAME_LENGTH)
+        self._name_edit.setFixedWidth(220)
+        self._name_edit.editingFinished.connect(self._on_name_edited)
+        self._add_btn = self._make_ghost("pets_add")
+        self._add_btn.clicked.connect(lambda *_: self.add_pet_requested.emit())
+        self._remove_btn = self._make_ghost("pets_remove")
+        self._remove_btn.clicked.connect(
+            lambda *_: self.remove_pet_requested.emit(self._selected_id)
+        )
+        controls.addWidget(name_label)
+        controls.addWidget(self._name_edit)
+        controls.addStretch(1)
+        controls.addWidget(self._add_btn)
+        controls.addWidget(self._remove_btn)
+        page.addLayout(controls)
+        page.addSpacing(24)
+
+        self._rebuild_pet_tabs()
+
+    def _tab_label(self, index: int, pet: PetConfig) -> str:
+        return pet.name or f"{i18n.tr('pet_unnamed')} {index + 1}"
+
+    def _rebuild_pet_tabs(self) -> None:
+        if not any(p.id == self._selected_id for p in self._s.pets):
+            self._selected_id = self._s.pets[0].id
+        while self._tabs_row.count():
+            widget = self._tabs_row.takeAt(0).widget()
+            if widget is not None:
+                self._tab_group.removeButton(widget)
+                widget.deleteLater()
+        self._tab_buttons = []
+        for index, pet in enumerate(self._s.pets):
+            button = QPushButton(self._tab_label(index, pet))
+            button.setObjectName("petTab")
+            button.setCheckable(True)
+            button.setCursor(Qt.PointingHandCursor)
+            button.setFocusPolicy(Qt.NoFocus)
+            self._tab_group.addButton(button)
+            button.clicked.connect(lambda *_, pid=pet.id: self._select_pet(pid))
+            self._tabs_row.addWidget(button)
+            self._tab_buttons.append((pet.id, button))
+        self._tabs_row.addStretch(1)
+        self._add_btn.setEnabled(len(self._s.pets) < MAX_PETS)
+        self._remove_btn.setEnabled(len(self._s.pets) > 1)
+
     def _fill_skins(self, page: QVBoxLayout) -> None:
+        self._build_pet_manager(page)
         grid = QGridLayout()
         grid.setHorizontalSpacing(16)
         grid.setVerticalSpacing(16)
@@ -240,6 +348,19 @@ class SettingsWindow(QWidget):
         group = self._group(page)
         self._slider_row(group, "pet_size", "pet_size", 96, 320, lambda v: f"{v}px")
         self._slider_row(group, "opacity", "opacity", 30, 100, lambda v: f"{v}%")
+        self._switch_row(group, "show_names", "show_names")
+        page.addStretch(1)
+
+    def _fill_look(self, page: QVBoxLayout) -> None:
+        group = self._group(page)
+        self._swatch_row(group, "accent_color", "accent_color")
+        self._swatch_row(group, "name_color", "name_color")
+        self._slider_row(group, "name_size", "name_size", 7, 16, lambda v: f"{v} pt")
+        self._font_row(group)
+        self._slider_row(group, "ui_scale", "ui_scale", 80, 140, lambda v: f"{v}%")
+        reset = self._make_ghost("reset_look")
+        reset.clicked.connect(lambda *_: self._reset_look())
+        self._row(group, "reset_look", reset)
         page.addStretch(1)
 
     def _fill_sound(self, page: QVBoxLayout) -> None:
@@ -271,6 +392,34 @@ class SettingsWindow(QWidget):
 
     # ----------------------------------------------------------------- state
 
+    def _selected(self) -> PetConfig:
+        for pet in self._s.pets:
+            if pet.id == self._selected_id:
+                return pet
+        return self._s.pets[0]
+
+    def _select_pet(self, pet_id: str) -> None:
+        self._selected_id = pet_id
+        self.refresh()
+
+    def rebuild_pets(self) -> None:
+        """Called after a Mart is added or removed."""
+        self._rebuild_pet_tabs()
+        self.refresh()
+
+    def _on_name_edited(self) -> None:
+        if self._syncing:
+            return
+        pet = self._selected()
+        name = self._name_edit.text().strip()[:MAX_NAME_LENGTH]
+        if name != pet.name:
+            pet.name = name
+            self._rebuild_pet_tabs()
+            self.refresh()
+            self.changed.emit()
+        else:
+            self._name_edit.setText(pet.name)
+
     def retranslate(self) -> None:
         for setter, key in self._texts:
             setter(i18n.tr(key))
@@ -281,6 +430,7 @@ class SettingsWindow(QWidget):
         """Pull values from the shared Settings object into the widgets."""
         self._syncing = True
         try:
+            pet = self._selected()
             index = self._language.findData(self._s.language)
             self._language.setCurrentIndex(max(0, index))
             for field, switch in self._switches.items():
@@ -289,8 +439,17 @@ class SettingsWindow(QWidget):
                 value = int(getattr(self._s, field))
                 slider.setValue(value)
                 self._update_value(field, value)
+            for field, swatch in self._swatches.items():
+                swatch.setStyleSheet(
+                    f"background: {getattr(self._s, field)};"
+                    f" border: 1px solid {theme.LINE}; border-radius: 8px;"
+                )
+            self._font_combo.setCurrentIndex(max(0, self._font_combo.findData(self._s.font_family)))
             for skin_id, card in self._cards.items():
-                card.setChecked(skin_id == self._s.skin)
+                card.setChecked(skin_id == pet.skin)
+            self._name_edit.setText(pet.name)
+            for pet_id, button in self._tab_buttons:
+                button.setChecked(pet_id == self._selected_id)
             self._update_preview()
         finally:
             self._syncing = False
@@ -301,7 +460,7 @@ class SettingsWindow(QWidget):
             label.setText(fmt(int(value)))
 
     def _update_preview(self) -> None:
-        self._preview.set_source(self._sources[find_skin(self._s.skin).id])
+        self._preview.set_source(self._sources[find_skin(self._selected().skin).id])
 
     def _set(self, field: str, value: object) -> None:
         self._update_value(field, value)
@@ -313,13 +472,39 @@ class SettingsWindow(QWidget):
             except OSError as exc:
                 print(f"autostart: {exc}", file=sys.stderr)
         setattr(self._s, field, value)
-        if field == "skin":
-            self._update_preview()
+        self.changed.emit()
+
+    def _pick_color(self, field: str) -> None:
+        color = QColorDialog.getColor(
+            QColor(getattr(self._s, field)), self, i18n.tr("pick_color")
+        )
+        if color.isValid():
+            setattr(self._s, field, color.name())
+            self.refresh()
+            self.changed.emit()
+
+    def _on_font(self, _index: int) -> None:
+        if self._syncing:
+            return
+        family = self._font_combo.currentData()
+        if family and family != self._s.font_family:
+            self._s.font_family = family
+            self.changed.emit()
+
+    def _reset_look(self) -> None:
+        self._s.accent_color = DEFAULT_ACCENT
+        self._s.name_color = DEFAULT_NAME_COLOR
+        self._s.name_size = 9
+        self._s.font_family = FONT_FAMILIES[0]
+        self._s.ui_scale = 100
+        self.refresh()
         self.changed.emit()
 
     def _on_skin_card(self, skin_id: str, checked: bool) -> None:
         if checked and not self._syncing:
-            self._set("skin", skin_id)
+            self._selected().skin = skin_id
+            self._update_preview()
+            self.changed.emit()
 
     def _on_language(self, _index: int) -> None:
         if self._syncing:

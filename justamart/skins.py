@@ -25,7 +25,7 @@ class Skin:
 
 
 SKINS: tuple[Skin, ...] = (
-    Skin("classic", "Классический", "Classic", TEXTURES_DIR / "Mart.png"),
+    Skin("classic", "Классический", "Classic", TEXTURES_DIR / "Mart_animatedNEW.gif", animated=True),
     Skin("plushie", "Плюшевый", "Plushie", TEXTURES_DIR / "MartPlushie.png"),
     Skin("red", "Красный", "Red", TEXTURES_DIR / "RedMart.webp"),
     Skin("dancing", "Танцующий", "Dancing", TEXTURES_DIR / "MartDancing.gif", animated=True),

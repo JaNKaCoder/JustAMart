@@ -2,19 +2,20 @@
 from __future__ import annotations
 
 import math
+import random
 import time
 from functools import partial
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QPoint, QPointF, QRect, QRectF, QTimer, QUrl, Qt, Signal
-from PySide6.QtGui import QCursor, QGuiApplication, QPainter, QPixmap
+from PySide6.QtGui import QColor, QCursor, QGuiApplication, QPainter, QPixmap
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtWidgets import QHBoxLayout, QMenu, QPushButton, QWidget
 
-from . import i18n
-from .config import DANCE_SOUND, MART_SOUND, Settings
+from . import i18n, theme
+from .config import DANCE_SOUND, MART_SOUND, PetConfig, Settings
 from .skins import DANCE_SKIN_ID, SkinSource, find_skin
-from .theme import BAR_QSS
+from .theme import PINK, bar_qss
 
 BAR_TOP = 4
 BAR_HEIGHT = 32
@@ -29,6 +30,13 @@ SOUND_FADE_SECONDS = 1.5    # time to fade a track in or out
 MOVE_EPSILON_PX = 0.2       # a frame with less movement than this counts as standing still
 NEAR_PX = 30                # Mart counts as "at the cursor" within this distance of the stop point
 NEAR_HYSTERESIS_PX = 30     # he stays dancing until he drifts this much farther away
+PET_STROKE_PX = 140         # pointer movement over Mart that counts as one stroke
+PET_SECONDS = 0.6           # how long one petting wiggle lasts
+PET_SWAY_DEG = 6.0          # wiggle amplitude in degrees
+HEART_SECONDS = 1.2         # a heart floats up and fades in this time
+HEART_MAX = 6               # hearts shown at once
+PET_SPACING_PX = 120        # horizontal gap between Marts placed side by side
+NAME_OFFSET_PX = 6          # shift of the name from the window centre; positive is right
 
 
 class TrackFader:
@@ -64,11 +72,13 @@ class PetWindow(QWidget):
     settings_requested = Signal()
     hide_requested = Signal()
     quit_requested = Signal()
+    spawn_requested = Signal()
     changed = Signal()
 
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, settings: Settings, config: PetConfig) -> None:
         super().__init__()
         self._s = settings
+        self._p = config
         self._main: SkinSource | None = None   # the skin the user picked
         self._dance = SkinSource(find_skin(DANCE_SKIN_ID), self, running=False)
         self._dance.frameChanged.connect(partial(self._on_source_frame, self._dance))
@@ -79,6 +89,10 @@ class PetWindow(QWidget):
         self._hop = 1.0          # 1.0 means resting, 0..1 means mid-hop
         self._grab: QPointF | None = None      # set while the user drags Mart
         self._press: QPointF | None = None
+        self._stroke_last: QPointF | None = None  # last pointer spot over Mart while petting
+        self._stroke_energy = 0.0                 # pointer distance gathered towards the next stroke
+        self._pet_left = 0.0                      # seconds of petting wiggle left
+        self._hearts: list[list[float]] = []      # [age in seconds, horizontal offset as a share of size]
         self._dragged = False
         self._flags_on_top: bool | None = None
         self._last = time.monotonic()
@@ -91,6 +105,7 @@ class PetWindow(QWidget):
         self.setWindowTitle("JustAMart")
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setCursor(Qt.OpenHandCursor)
+        self.setMouseTracking(True)  # hover moves reach us, so Mart can be petted without a click
 
         self._build_bar()
         self.apply_settings()
@@ -107,7 +122,7 @@ class PetWindow(QWidget):
         self._bar = QWidget(self)
         self._bar.setObjectName("bar")
         self._bar.setAttribute(Qt.WA_StyledBackground, True)
-        self._bar.setStyleSheet(BAR_QSS)
+        self._bar.setStyleSheet(bar_qss())
         self._bar.setFixedHeight(BAR_HEIGHT)
 
         row = QHBoxLayout(self._bar)
@@ -145,7 +160,7 @@ class PetWindow(QWidget):
             self.update()
 
     def _load_skin(self) -> None:
-        skin = find_skin(self._s.skin)
+        skin = find_skin(self._p.skin)
         self._skin_id = skin.id
         old = self._main
         main = SkinSource(skin, self)
@@ -195,7 +210,7 @@ class PetWindow(QWidget):
         side = size + MARGIN * 2
         self.resize(side, side + TOP_GAP)
 
-        if self._skin_id != self._s.skin:
+        if self._skin_id != self._p.skin:
             self._load_skin()
         else:
             self._rebuild_cache()
@@ -215,11 +230,40 @@ class PetWindow(QWidget):
             i18n.tr("tip_sound_on" if self._s.sound_enabled else "tip_sound_off")
         )
 
+    def restyle(self) -> None:
+        """Re-apply the stylesheet after the accent colour or font changed."""
+        self._bar.setStyleSheet(bar_qss())
+        self.update()
+
+    @property
+    def config(self) -> PetConfig:
+        return self._p
+
     def reset_position(self) -> None:
-        self._s.pos_x = None
-        self._s.pos_y = None
+        self._p.pos_x = None
+        self._p.pos_y = None
         self._restore_position()
         self.changed.emit()
+
+    def place_near(self, index: int) -> None:
+        """Put this Mart in a row from the bottom-right corner, one slot per index."""
+        area = QGuiApplication.primaryScreen().availableGeometry()
+        target = QPointF(
+            area.right() - self.width() - 24 - index * PET_SPACING_PX,
+            area.bottom() - self.height() - 24,
+        )
+        self._move_to(self._clamp(target))
+        self._p.pos_x = round(self._pos.x())
+        self._p.pos_y = round(self._pos.y())
+        self.changed.emit()
+
+    def shutdown(self) -> None:
+        """Stop this Mart for good: timers, sound, window."""
+        self._timer.stop()
+        self._move_track.player.stop()
+        self._dance_track.player.stop()
+        self.hide()
+        self.deleteLater()
 
     def _toggle_sound_setting(self) -> None:
         self._s.sound_enabled = self._btn_sound.isChecked()
@@ -229,8 +273,8 @@ class PetWindow(QWidget):
     # ----------------------------------------------------------- positioning
 
     def _restore_position(self) -> None:
-        if self._s.pos_x is not None and self._s.pos_y is not None:
-            target = QPointF(self._s.pos_x, self._s.pos_y)
+        if self._p.pos_x is not None and self._p.pos_y is not None:
+            target = QPointF(self._p.pos_x, self._p.pos_y)
         else:
             area = QGuiApplication.primaryScreen().availableGeometry()
             target = QPointF(
@@ -273,6 +317,11 @@ class PetWindow(QWidget):
             self._moving_left = MOVING_GRACE_SECONDS
         else:
             self._moving_left = max(0.0, self._moving_left - dt)
+
+        self._pet_left = max(0.0, self._pet_left - dt)
+        for heart in self._hearts:
+            heart[0] += dt
+        self._hearts = [heart for heart in self._hearts if heart[0] < HEART_SECONDS]
 
         self._update_dance()
         self._sync_bar_visibility(dt)
@@ -359,6 +408,7 @@ class PetWindow(QWidget):
             return
         painter = QPainter(self)
         painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
+        painter.setRenderHint(QPainter.Antialiasing, True)
 
         size = float(self._s.pet_size)
         half = size / 2
@@ -366,14 +416,54 @@ class PetWindow(QWidget):
         lift = -arc * size * HOP_HEIGHT
         shape = 0.0 if self._hop >= 1.0 else 0.08 * (1.0 - arc)  # flatten on takeoff and landing
 
+        painter.save()
         painter.translate(self.width() / 2, TOP_GAP + MARGIN + half + lift)
+        painter.rotate(self._pet_sway())
         painter.scale(1.0 + shape, 1.0 - shape)
         painter.drawPixmap(
             QRectF(-half, -half, size, size),
             self._cache,
             QRectF(self._cache.rect()),
         )
+        painter.restore()
+
+        self._paint_hearts(painter, size)
+        self._paint_name(painter)
         painter.end()
+
+    def _paint_name(self, painter: QPainter) -> None:
+        """Name under the sprite, in the bottom margin that the window keeps free."""
+        if not self._s.show_names or not self._p.name:
+            return
+        font = painter.font()
+        font.setFamily(theme.FONT_FAMILY)
+        font.setPointSizeF(float(self._s.name_size))
+        painter.setFont(font)
+        painter.setPen(QColor(self._s.name_color))
+        rect = QRectF(NAME_OFFSET_PX, self.height() - MARGIN, self.width(), MARGIN)
+        painter.drawText(rect, Qt.AlignHCenter | Qt.AlignVCenter, self._p.name)
+
+    def _pet_sway(self) -> float:
+        """Angle in degrees of the petting wiggle. Starts and ends at zero."""
+        if self._pet_left <= 0.0:
+            return 0.0
+        phase = 1.0 - self._pet_left / PET_SECONDS
+        return math.sin(phase * 4 * math.pi) * PET_SWAY_DEG * math.sin(phase * math.pi)
+
+    def _paint_hearts(self, painter: QPainter, size: float) -> None:
+        if not self._hearts:
+            return
+        font = painter.font()
+        font.setPointSizeF(max(8.0, size * 0.09))
+        painter.setFont(font)
+        top = TOP_GAP + MARGIN
+        for age, offset in self._hearts:
+            color = QColor(PINK)
+            color.setAlphaF(max(0.0, 1.0 - age / HEART_SECONDS))
+            painter.setPen(color)
+            x = self.width() / 2 + offset * size
+            y = top + size * 0.15 - age * size * 0.35
+            painter.drawText(QPointF(x, y), "♥")
 
     # ------------------------------------------------------------------- input
 
@@ -387,7 +477,21 @@ class PetWindow(QWidget):
         self.setCursor(Qt.ClosedHandCursor)
         event.accept()
 
+    def _cancel_press(self) -> None:
+        """Forget a press that is no longer active, e.g. when its release never arrived."""
+        self._grab = None
+        self._press = None
+        self._dragged = False
+        self.setCursor(Qt.OpenHandCursor)
+
     def mouseMoveEvent(self, event) -> None:
+        if self._grab is not None and not (event.buttons() & Qt.LeftButton):
+            # The left button is up but we still think it is held: the release was lost.
+            self._cancel_press()
+        if self._grab is None and event.buttons() == Qt.NoButton:
+            self._stroke(QPointF(event.globalPosition()))
+            event.accept()
+            return
         if self._grab is None or self._press is None:
             return
         point = QPointF(event.globalPosition())
@@ -409,20 +513,45 @@ class PetWindow(QWidget):
         self.setCursor(Qt.OpenHandCursor)
         if was_drag:
             self._move_to(self._clamp(self._pos))
-            self._s.pos_x = round(self._pos.x())
-            self._s.pos_y = round(self._pos.y())
+            self._p.pos_x = round(self._pos.x())
+            self._p.pos_y = round(self._pos.y())
             self.changed.emit()
         else:
             self._hop = 0.0  # a click only makes Mart hop; sound follows movement
         event.accept()
 
+    def _stroke(self, point: QPointF) -> None:
+        """Petting: the pointer moves back and forth over Mart with no button pressed."""
+        center = self._visual_center()
+        inside = math.hypot(point.x() - center.x(), point.y() - center.y()) <= self._s.pet_size / 2
+        if not inside:
+            self._stroke_last = None
+            self._stroke_energy = 0.0
+            return
+        if self._stroke_last is not None:
+            self._stroke_energy += math.hypot(
+                point.x() - self._stroke_last.x(),
+                point.y() - self._stroke_last.y(),
+            )
+        self._stroke_last = point
+        if self._stroke_energy >= PET_STROKE_PX:
+            self._stroke_energy = 0.0
+            self._pet_left = PET_SECONDS
+            self._hearts.append([0.0, random.uniform(-0.25, 0.25)])
+            del self._hearts[:-HEART_MAX]
+
     def contextMenuEvent(self, event) -> None:
+        # The menu runs its own event loop and swallows the release of any button held before it.
+        self._cancel_press()
         menu = QMenu(self)
         menu.addAction(i18n.tr("open_settings")).triggered.connect(
             lambda *_: self.settings_requested.emit()
         )
         menu.addAction(i18n.tr("hide_pet")).triggered.connect(
             lambda *_: self.hide_requested.emit()
+        )
+        menu.addAction(i18n.tr("tray_add")).triggered.connect(
+            lambda *_: self.spawn_requested.emit()
         )
         menu.addSeparator()
         menu.addAction(i18n.tr("quit")).triggered.connect(

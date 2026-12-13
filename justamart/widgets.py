@@ -5,8 +5,8 @@ from PySide6.QtCore import Property, QEasingCurve, QPropertyAnimation, QRectF, Q
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QAbstractButton, QWidget
 
+from . import theme
 from .skins import SkinSource
-from .theme import ACCENT, BG, LINE, MUTED, SURFACE, TEXT
 
 
 def _mix(a: str, b: str, t: float) -> QColor:
@@ -75,12 +75,12 @@ class Switch(QAbstractButton):
         rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         radius = rect.height() / 2
         painter.setPen(Qt.NoPen)
-        painter.setBrush(_mix(LINE, ACCENT, self._knob))
+        painter.setBrush(_mix(theme.LINE, theme.ACCENT, self._knob))
         painter.drawRoundedRect(rect, radius, radius)
 
         diameter = rect.height() - 6
         x = rect.x() + 3 + (rect.width() - diameter - 6) * self._knob
-        painter.setBrush(QColor(TEXT))
+        painter.setBrush(QColor(theme.TEXT))
         painter.drawEllipse(QRectF(x, rect.y() + 3, diameter, diameter))
         painter.end()
 
@@ -118,26 +118,26 @@ class SkinCard(QAbstractButton):
         rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         selected = self.isChecked()
         if selected:
-            border = QColor(ACCENT)
+            border = QColor(theme.ACCENT)
         elif self.underMouse():
-            border = QColor(MUTED)
+            border = QColor(theme.MUTED)
         else:
-            border = QColor(LINE)
+            border = QColor(theme.LINE)
         painter.setPen(QPen(border, 1.5 if selected else 1.0))
-        painter.setBrush(QColor(SURFACE))
+        painter.setBrush(QColor(theme.SURFACE))
         painter.drawRoundedRect(rect, 14, 14)
 
         tile = QRectF(rect.x() + 12, rect.y() + 12, rect.width() - 24, rect.height() - 64)
         painter.setPen(Qt.NoPen)
-        painter.setBrush(QColor(BG))
+        painter.setBrush(QColor(theme.BG))
         painter.drawRoundedRect(tile, 10, 10)
         _draw_centered(painter, self._source.pixmap(), tile, 0.86)
 
         font = QFont(self.font())
-        font.setPointSize(10)
+        font.setPointSize(round(10 * theme.UI_SCALE))
         font.setBold(selected)
         painter.setFont(font)
-        painter.setPen(QColor(TEXT))
+        painter.setPen(QColor(theme.TEXT))
         painter.drawText(
             QRectF(rect.x() + 14, tile.bottom() + 4, rect.width() - 28, 40),
             Qt.AlignLeft | Qt.AlignVCenter,
@@ -169,8 +169,8 @@ class SkinPreview(QWidget):
         painter.setRenderHint(QPainter.Antialiasing, True)
         painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
         rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-        painter.setPen(QPen(QColor(LINE), 1.0))
-        painter.setBrush(QColor(BG))
+        painter.setPen(QPen(QColor(theme.LINE), 1.0))
+        painter.setBrush(QColor(theme.BG))
         painter.drawRoundedRect(rect, 18, 18)
         if self._source is not None:
             _draw_centered(painter, self._source.pixmap(), rect.adjusted(8, 8, -8, -8), 0.92)

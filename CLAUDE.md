@@ -29,6 +29,7 @@ Mart is a desktop pet built with PySide6. It uses a transparent, frameless windo
 4. **Animation** — use `_tick` and `paintEvent` only. Do not add separate `QPropertyAnimation` instances without a good reason: the tick already controls everything.
 5. **Assets** — access them only through the paths defined in `config.py`. Do not copy or rename files in `Assets/`.
 6. **Window position** — save it only when dragging ends, not on every mouse movement.
+7. **Multiple Marts** — each Mart's skin, name and position live in its `PetConfig` inside `Settings.pets` (up to `MAX_PETS` = 10). Shared settings (size, opacity, sound) stay as fields on `Settings`. Create and remove Marts only through `JustAMartApp.add_pet` and `remove_pet`.
 
 ## Design
 

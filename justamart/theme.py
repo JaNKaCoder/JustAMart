@@ -1,4 +1,8 @@
-"""Palette and stylesheets. Colours come from Mart: slate-blue body, black hat, pink tongue."""
+"""Palette and stylesheets. Colours come from Mart: slate-blue body, black hat, pink tongue.
+
+The accent colour, font and interface size are user choices. set_look() changes the
+module values; widgets read them when they paint, and the stylesheets are built by the
+functions below, so call them again after a change."""
 from __future__ import annotations
 
 BG = "#131A24"        # night ink, the page ground
@@ -7,11 +11,30 @@ SURFACE = "#1B2432"   # raised surfaces: menus, dropdowns, cards, control bar
 LINE = "#2A3547"      # hairlines and idle tracks
 TEXT = "#ECE9E2"      # warm off-white, never pure white
 MUTED = "#8A96A9"     # secondary text and hints
-ACCENT = "#5CC8EA"    # Mart's body blue, used only for active state
+ACCENT = "#5CC8EA"    # Mart's body blue, used only for active state (user can change it)
+PINK = "#F28BB3"      # Mart's tongue, used for the hearts when he is petted
 
-FONT = '"Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", Arial, sans-serif'
+FONT_FAMILY = "Segoe UI"
+UI_SCALE = 1.0        # multiplier for font sizes in the stylesheets
 
-APP_QSS = f"""
+
+def set_look(accent: str, font_family: str, scale_percent: int) -> None:
+    global ACCENT, FONT_FAMILY, UI_SCALE
+    ACCENT = accent
+    FONT_FAMILY = font_family
+    UI_SCALE = scale_percent / 100
+
+
+def _px(size: float) -> str:
+    return f"{round(size * UI_SCALE)}px"
+
+
+def _font() -> str:
+    return f'"{FONT_FAMILY}", "Segoe UI", "Helvetica Neue", Arial, sans-serif'
+
+
+def app_qss() -> str:
+    return f"""
 QToolTip {{
     background: {SURFACE};
     color: {TEXT};
@@ -23,27 +46,29 @@ QMenu {{
     color: {TEXT};
     border: 1px solid {LINE};
     padding: 4px;
-    font-family: {FONT};
-    font-size: 13px;
+    font-family: {_font()};
+    font-size: {_px(13)};
 }}
 QMenu::item {{ padding: 6px 18px; }}
 QMenu::item:selected {{ background: {LINE}; }}
 QMenu::separator {{ height: 1px; background: {LINE}; margin: 4px 8px; }}
 """
 
-SETTINGS_QSS = f"""
+
+def settings_qss() -> str:
+    return f"""
 QWidget#settingsRoot {{
     background: {BG};
     color: {TEXT};
-    font-family: {FONT};
-    font-size: 13px;
+    font-family: {_font()};
+    font-size: {_px(13)};
 }}
 QLabel {{ background: transparent; color: {TEXT}; }}
 
 /* sidebar */
 QFrame#sidebar {{ background: {SIDEBAR}; border-right: 1px solid {LINE}; }}
-QLabel#brand {{ font-size: 16px; font-weight: bold; padding-left: 4px; }}
-QLabel#brandSub {{ color: {MUTED}; font-size: 12px; padding-left: 4px; }}
+QLabel#brand {{ font-size: {_px(16)}; font-weight: bold; padding-left: 4px; }}
+QLabel#brandSub {{ color: {MUTED}; font-size: {_px(12)}; padding-left: 4px; }}
 QLabel#previewTile {{
     background: {BG};
     border: 1px solid {LINE};
@@ -56,7 +81,7 @@ QPushButton#nav {{
     border-left: 3px solid transparent;
     padding: 9px 14px 9px 12px;
     text-align: left;
-    font-size: 13px;
+    font-size: {_px(13)};
 }}
 QPushButton#nav:hover {{ color: {TEXT}; }}
 QPushButton#nav:checked {{
@@ -68,9 +93,9 @@ QPushButton#nav:checked {{
 /* pages */
 QWidget#settingsViewport, QWidget#pageContent, QWidget#stack {{ background: {BG}; }}
 QScrollArea {{ background: {BG}; border: none; }}
-QLabel#pageTitle {{ font-size: 24px; font-weight: bold; }}
-QLabel#pageHint {{ color: {MUTED}; font-size: 13px; }}
-QLabel#rowLabel {{ font-size: 13px; }}
+QLabel#pageTitle {{ font-size: {_px(24)}; font-weight: bold; }}
+QLabel#pageHint {{ color: {MUTED}; font-size: {_px(13)}; }}
+QLabel#rowLabel {{ font-size: {_px(13)}; }}
 QLabel#value {{ color: {ACCENT}; font-weight: bold; min-width: 64px; }}
 QFrame#rule {{ background: {LINE}; border: none; }}
 
@@ -129,9 +154,31 @@ QPushButton#ghost {{
     padding: 7px 16px;
 }}
 QPushButton#ghost:hover {{ border-color: {ACCENT}; color: {ACCENT}; }}
+QPushButton#ghost:disabled {{ color: {LINE}; border-color: {LINE}; }}
+
+/* Mart tabs and name field */
+QPushButton#petTab {{
+    background: transparent;
+    color: {MUTED};
+    border: 1px solid {LINE};
+    border-radius: 8px;
+    padding: 6px 14px;
+}}
+QPushButton#petTab:hover {{ color: {TEXT}; }}
+QPushButton#petTab:checked {{ color: {ACCENT}; border-color: {ACCENT}; }}
+QLineEdit {{
+    background: {SURFACE};
+    color: {TEXT};
+    border: 1px solid {LINE};
+    border-radius: 8px;
+    padding: 6px 12px;
+}}
+QLineEdit:focus {{ border-color: {ACCENT}; }}
 """
 
-BAR_QSS = f"""
+
+def bar_qss() -> str:
+    return f"""
 QWidget#bar {{
     background: rgba(14, 20, 29, 235);
     border: 1px solid {LINE};
